@@ -15,13 +15,14 @@ Sources (see targets.json):
                upstream's kernel/setup.sh does - so no kernel file has to be
                vendored here.
 
-Outputs:
-  patches/susfs/<series>/<branch>.patch
-  patches/nomount/nomount-<tag>.patch
+Outputs (flat layout, same idea as JackA1ltman/NonGKI_Kernel_Patches):
+  <series>/<branch>.patch              e.g. 4.19/kernel-4.19.patch
+  <series>/fixups/*.patch              optional per-tree fixes (never touched by sync)
+  nomount/nomount-<tag>.patch
   manifest.json                          (provenance + sha256 for everything)
 
 Usage:
-  python3 scripts/sync.py --update     # refresh patches/ + manifest.json
+  python3 scripts/sync.py --update     # refresh <series>/ + manifest.json
   python3 scripts/sync.py --check      # exit 1 if upstream moved
 
 Standard library only; no API token required (one is still honoured if present).
@@ -47,7 +48,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PATCHES = ROOT / "patches"
+PATCHES_DIR = ROOT
 MANIFEST = ROOT / "manifest.json"
 CONFIG = ROOT / "targets.json"
 UA = "susfs-nomount-patches/2.0"
@@ -311,7 +312,7 @@ def sync_susfs(cfg: dict, previous: dict | None = None) -> dict:
             raise SystemExit(f"[susfs] {series} ({branch}) failed: {exc}") from exc
 
         text = _text(raw)
-        meta = write(PATCHES / "susfs" / series / f"{branch}.patch", text)
+        meta = write(PATCHES_DIR / series / f"{branch}.patch", text)
         ver = re.search(r'#define\s+SUSFS_VERSION\s+"([^"]+)"', text)
         meta.update(
             {
@@ -364,7 +365,7 @@ def sync_nomount(cfg: dict, prev_tag: str | None = None) -> dict:
         raise SystemExit(f"[nomount] no {n['src_dir']} files in {repo}@{tag}")
 
     patch = "".join(new_file_diff(f"fs/nomount/{name}", _text(blob)) for name, blob in sorted(src.items()))
-    meta = write(PATCHES / "nomount" / f"nomount-{tag}.patch", patch)
+    meta = write(PATCHES_DIR / "nomount" / f"nomount-{tag}.patch", patch)
     meta.update({"tag": tag, **patch_meta(patch)})
     print(f"[nomount] {tag}: {meta['bytes']} B, {len(src)} files -> {meta['path']}")
 
@@ -419,7 +420,7 @@ def comparable(man: dict) -> dict:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--update", action="store_true", help="write patches/ and manifest.json")
+    ap.add_argument("--update", action="store_true", help="write <series>/ and manifest.json")
     ap.add_argument("--check", action="store_true", help="exit 1 when upstream output changed")
     ap.add_argument("--only", choices=["all", "susfs", "nomount"], default="all")
     args = ap.parse_args()

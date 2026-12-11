@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural validation for every patch in patches/ - no kernel tree needed.
+"""Structural validation for every *.patch in the repo - no kernel tree needed.
 
 Checks per patch:
   * starts with `diff --git a/... b/...`
@@ -23,7 +23,6 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PATCHES = ROOT / "patches"
 MANIFEST = ROOT / "manifest.json"
 
 HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
@@ -128,7 +127,7 @@ def main() -> int:
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args()
 
-    patches = sorted(PATCHES.rglob("*.patch"))
+    patches = sorted(p for p in ROOT.rglob("*.patch") if ".git" not in p.parts)
     if not patches:
         print("error: no patches found", file=sys.stderr)
         return 1
