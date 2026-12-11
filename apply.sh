@@ -111,14 +111,6 @@ apply_one() {
   fi
 }
 
-pick_patch() {
-  local dir="$1" pattern="$2" what="$3"
-  local hits=()
-  while IFS= read -r f; do hits+=("$f"); done < <(find "$dir" -maxdepth 1 -name "$pattern" -type f 2>/dev/null | sort)
-  [ "${#hits[@]}" -gt 0 ] || return 1
-  printf '%s\n' "${hits[@]}"
-}
-
 echo "kernel tree : $ROOT"
 echo "series      : $SERIES"
 
@@ -126,7 +118,7 @@ echo "series      : $SERIES"
 if [ "$DO_SUSFS" = 1 ] && [ "$HOOKS_ONLY" != 1 ]; then
   series_dir="$PATCH_DIR/susfs/$SERIES"
   [ -d "$series_dir" ] || die "no SUSFS patches for series '$SERIES' (looked in $series_dir)"
-  mapfile -t susfs_hits < <(pick_patch "$series_dir" '*.patch' susfs || true)
+  mapfile -t susfs_hits < <(find "$series_dir" -maxdepth 1 -name '*.patch' -type f | sort)
   [ "${#susfs_hits[@]}" -gt 0 ] || die "no *.patch in $series_dir"
 
   if [ "${#susfs_hits[@]}" -gt 1 ]; then
@@ -190,13 +182,16 @@ if [ "$DO_NOMOUNT" = 1 ]; then
   else
     makefile="$ROOT/fs/Makefile"
     kconfig="$ROOT/fs/Kconfig"
-    [ -f "$makefile" ] && [ -f "$kconfig" ] || die "$ROOT/fs lacks Makefile/Kconfig"
+    if [ ! -f "$makefile" ] || [ ! -f "$kconfig" ]; then
+      die "$ROOT/fs lacks Makefile/Kconfig"
+    fi
 
     if grep -q nomount "$makefile"; then
       info "skip fs/Makefile already hooks nomount"
     else
+      # shellcheck disable=SC2016  # $() is literal kernel Makefile syntax here
       printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$makefile"
-      info 'ok fs/Makefile += obj-$(CONFIG_NOMOUNT) += nomount/'
+      info "ok fs/Makefile: added the nomount/ hook"
     fi
 
     if grep -q 'source "fs/nomount/Kconfig"' "$kconfig"; then
@@ -217,7 +212,10 @@ if [ "$DO_NOMOUNT" = 1 ]; then
         "$ROOT/arch/arm64/configs/polaris_defconfig" \
         "$ROOT/arch/arm64/configs/vendor/sdm845-perf_defconfig" \
         "$ROOT/arch/arm64/configs/vendor/xiaomi/polaris_defconfig"; do
-        [ -f "$cand" ] && DEFCONFIGS+=("$cand") && break
+        if [ -f "$cand" ]; then
+          DEFCONFIGS+=("$cand")
+          break
+        fi
       done
       if [ "${#DEFCONFIGS[@]}" -eq 0 ]; then
         while IFS= read -r f; do DEFCONFIGS+=("$f"); break; done \
@@ -230,7 +228,9 @@ if [ "$DO_NOMOUNT" = 1 ]; then
     fi
 
     opts=()
-    [ "$DO_SUSFS" = 1 ] && opts+=("${SUSFS_OPTS[@]}")
+    if [ "$DO_SUSFS" = 1 ]; then
+      opts+=("${SUSFS_OPTS[@]}")
+    fi
     opts+=("${NOMOUNT_OPTS[@]}")
 
     for dc in "${DEFCONFIGS[@]}"; do
