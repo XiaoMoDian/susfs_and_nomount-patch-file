@@ -189,8 +189,11 @@ if [ "$DO_NOMOUNT" = 1 ]; then
     if grep -q nomount "$makefile"; then
       info "skip fs/Makefile already hooks nomount"
     else
-      # shellcheck disable=SC2016  # $() is literal kernel Makefile syntax here
-      printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$makefile"
+      # quoted heredoc: $() below is literal kernel Makefile syntax, not shell
+      cat >> "$makefile" <<'EOF'
+
+obj-$(CONFIG_NOMOUNT) += nomount/
+EOF
       info "ok fs/Makefile: added the nomount/ hook"
     fi
 
