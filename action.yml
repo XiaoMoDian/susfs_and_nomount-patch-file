@@ -8,8 +8,9 @@ branding:
 
 inputs:
   series:
-    description: Kernel series, e.g. 4.19 / 5.10 / 6.1 (must exist under patches/susfs/)
-    required: true
+    description: Kernel series (4.9 / 5.15 / ...) or "auto" to read it from the kernel Makefile
+    required: false
+    default: "auto"
   root:
     description: Kernel source tree
     required: false
@@ -30,6 +31,18 @@ inputs:
     description: Defconfig path to edit (default auto-detect)
     required: false
     default: ""
+  upgrade-nomount:
+    description: Replace an existing fs/nomount/ with the mirrored version (upgrade)
+    required: false
+    default: "false"
+  fuzz:
+    description: Allow N lines of fuzz (forces GNU patch instead of git apply)
+    required: false
+    default: ""
+  three-way:
+    description: Use git apply -3 (three-way merge, git trees only)
+    required: false
+    default: "false"
   check:
     description: Dry run, change nothing
     required: false
@@ -52,6 +65,9 @@ runs:
         SNP_BRANCH: ${{ inputs.susfs-branch }}
         SNP_DEFCONFIG: ${{ inputs.defconfig }}
         SNP_CHECK: ${{ inputs.check }}
+        SNP_UPGRADE: ${{ inputs.upgrade-nomount }}
+        SNP_FUZZ: ${{ inputs.fuzz }}
+        SNP_3WAY: ${{ inputs.three-way }}
         SNP_EXTRA: ${{ inputs.extra-args }}
       run: |
         set -euo pipefail
@@ -61,5 +77,8 @@ runs:
         [ -z "$SNP_BRANCH" ]        || args+=(--susfs-branch "$SNP_BRANCH")
         [ -z "$SNP_DEFCONFIG" ]     || args+=(--defconfig "$SNP_DEFCONFIG")
         [ "$SNP_CHECK" != "true" ]  || args+=(--check)
+        [ "$SNP_UPGRADE" != "true" ] || args+=(--upgrade-nomount)
+        [ -z "$SNP_FUZZ" ]          || args+=(--fuzz "$SNP_FUZZ")
+        [ "$SNP_3WAY" != "true" ]   || args+=(--3way)
         # shellcheck disable=SC2086
         bash "${{ github.action_path }}/apply.sh" "${args[@]}" $SNP_EXTRA

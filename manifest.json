@@ -1,12 +1,12 @@
 {
-  "generated_at": "2026-12-11T13:45:00Z",
+  "generated_at": "2026-12-11T14:48:29Z",
   "susfs": {
     "project": "simonpunk/susfs4ksu",
     "source": "https://gitlab.com/simonpunk/susfs4ksu",
     "mirror": "Zhanfg/susfs4ksu",
     "patches": [
       {
-        "path": "patches/susfs/4.9/kernel-4.9.patch",
+        "path": "4.9/kernel-4.9.patch",
         "sha256": "b11b7f4cb6d6ca0a5b8f447ef66ed35eebdddaa2b01f6cf9a88df370d5ad10b9",
         "bytes": 43776,
         "series": "4.9",
@@ -40,7 +40,7 @@
         ]
       },
       {
-        "path": "patches/susfs/4.14/kernel-4.14.patch",
+        "path": "4.14/kernel-4.14.patch",
         "sha256": "2ee2d02567fcbe714c09995e1a213d666681bac8a97975b0bed727ba734fac02",
         "bytes": 44450,
         "series": "4.14",
@@ -75,7 +75,7 @@
         ]
       },
       {
-        "path": "patches/susfs/4.19/kernel-4.19.patch",
+        "path": "4.19/kernel-4.19.patch",
         "sha256": "818032e63fb25574c66d0130a9a66a31c80f0b681f5d99fc1f96a50c251934f2",
         "bytes": 43245,
         "series": "4.19",
@@ -108,7 +108,7 @@
         ]
       },
       {
-        "path": "patches/susfs/5.4/kernel-5.4.patch",
+        "path": "5.4/kernel-5.4.patch",
         "sha256": "fbe8317e72dd080a37f1a0290df64125fc54125ad7bf4328162868795b3e8189",
         "bytes": 46935,
         "series": "5.4",
@@ -144,7 +144,7 @@
         ]
       },
       {
-        "path": "patches/susfs/5.10/gki-android12-5.10.patch",
+        "path": "5.10/gki-android12-5.10.patch",
         "sha256": "5e55a2820b6c98115511070d64c87296c7a5f2b2246220c210dabb0fd788b64e",
         "bytes": 122576,
         "series": "5.10",
@@ -186,7 +186,7 @@
         ]
       },
       {
-        "path": "patches/susfs/5.10/gki-android13-5.10.patch",
+        "path": "5.10/gki-android13-5.10.patch",
         "sha256": "910e1d63f3ba02a32d6e6cad5a93f54ed4294be4c49d16822bc1fbbb3d7789df",
         "bytes": 122030,
         "series": "5.10",
@@ -228,7 +228,7 @@
         ]
       },
       {
-        "path": "patches/susfs/5.15/gki-android13-5.15.patch",
+        "path": "5.15/gki-android13-5.15.patch",
         "sha256": "50883183fbbb21b145ecee1fd5adeb18b4b00110ce02f97c97f7883b3003adca",
         "bytes": 122417,
         "series": "5.15",
@@ -270,7 +270,7 @@
         ]
       },
       {
-        "path": "patches/susfs/5.15/gki-android14-5.15.patch",
+        "path": "5.15/gki-android14-5.15.patch",
         "sha256": "b2df09ee73635dd8e01e6ebcc76e184fa86a50d9007a46b2eac5bd17efe99d8f",
         "bytes": 122410,
         "series": "5.15",
@@ -312,7 +312,7 @@
         ]
       },
       {
-        "path": "patches/susfs/6.1/gki-android14-6.1.patch",
+        "path": "6.1/gki-android14-6.1.patch",
         "sha256": "e4a7419bbb105c4f2969cd141c36cbe7e87dcbd94b60cde6b821fe843276b63d",
         "bytes": 121851,
         "series": "6.1",
@@ -354,7 +354,7 @@
         ]
       },
       {
-        "path": "patches/susfs/6.6/gki-android15-6.6.patch",
+        "path": "6.6/gki-android15-6.6.patch",
         "sha256": "f38c63573bb5112ff660320325b792e6e4a048a6e6f76eb5f539d5d8ecbd7690",
         "bytes": 120744,
         "series": "6.6",
@@ -396,7 +396,7 @@
         ]
       },
       {
-        "path": "patches/susfs/6.12/gki-android16-6.12.patch",
+        "path": "6.12/gki-android16-6.12.patch",
         "sha256": "88532c2805e54b39941a476e412a5bb4216ca0579b3978f176eb6322731643c5",
         "bytes": 123706,
         "series": "6.12",
@@ -446,7 +446,7 @@
     "tag": "v2.3.1",
     "commit": "dcd77d03e9912f397a586d7da81694d1628f170e",
     "patch": {
-      "path": "patches/nomount/nomount-v2.3.1.patch",
+      "path": "nomount/nomount-v2.3.1.patch",
       "sha256": "5bba18a68ec0ac8de4f0020f87756af0f1b71ebf8b99f94200b2090a488e59bd",
       "bytes": 109039,
       "tag": "v2.3.1",

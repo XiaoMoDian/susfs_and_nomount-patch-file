@@ -1,168 +1,290 @@
 # susfs-nomount-patches
 
-**纯补丁仓库**：把 [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) 和 [NoMount](https://github.com/maxsteeel/nomount)
-整理成「拿来就在 GitHub Actions 里打」的 `.patch`，并且跟着上游自动更新。
-参考了 [JackA1ltman/NonGKI_Kernel_Patches](https://github.com/JackA1ltman/NonGKI_Kernel_Patches) 的组织方式：
-**仓库里只有补丁和脚本，没有内核源码、没有 anchor 文件、没有构建树**。
+[English](README.md) | [简体中文](README.zh-CN.md)
+
+A patch mirror that packages [SUSFS](https://gitlab.com/simonpunk/susfs4ksu) and
+[NoMount](https://github.com/maxsteeel/nomount) as kernel patches suitable for automated
+application in GitHub Actions. The repository tracks upstream releases, is independent of any
+specific device, and organises patches by kernel series.
+
+The layout follows [JackA1ltman/NonGKI_Kernel_Patches](https://github.com/JackA1ltman/NonGKI_Kernel_Patches):
+one directory per target, with a single root-level script that applies the patches, performs the
+two required `fs` hooks and updates the defconfig. The repository contains no kernel sources,
+no build tree and no vendored kernel files.
+
+## Contents
+
+- [Overview](#overview)
+- [Repository layout](#repository-layout)
+- [Requirements](#requirements)
+- [Usage](#usage)
+- [Behaviour](#behaviour)
+- [Upstream synchronisation](#upstream-synchronisation)
+- [Supported kernel series](#supported-kernel-series)
+- [Portability](#portability)
+- [NonGKI_Kernel_Build_2nd integration](#nongki_kernel_build_2nd-integration)
+- [Trees with existing integration](#trees-with-existing-integration)
+- [Verification](#verification)
+- [Adding a kernel series](#adding-a-kernel-series)
+- [Relationship to KernelSU](#relationship-to-kernelsu)
+- [License](#license)
+- [Acknowledgements](#acknowledgements)
+
+## Overview
+
+| Component | Source | Form |
+|---|---|---|
+| SUSFS | `gitlab.com/simonpunk/susfs4ksu` | one patch per kernel series, mirrored unchanged |
+| NoMount | `github.com/maxsteeel/nomount` | `fs/nomount/*` as an additive patch, independent of kernel series |
+
+Both are applied to a kernel tree by `apply.sh`, which also performs the edits normally made by
+upstream's `kernel/setup.sh`. Every operation is idempotent.
+
+## Repository layout
 
 ```
-patches/susfs/<series>/*.patch     上游 SUSFS 补丁，按内核分支镜像
-patches/nomount/nomount-<tag>.patch  NoMount 的 fs/nomount/*（只加文件）
-patches/fixups/<series>/*.patch     你那棵树专用的修正补丁（可选，按文件名排序打）
-apply.sh                            唯一的执行入口：打补丁 + 两行 fs hook + defconfig
-scripts/sync.py                     每天从上游拉最新、生成补丁、写 manifest
-scripts/check_patches.py            补丁结构校验（不需要内核）
-scripts/test-apply.sh               apply.sh 的回归测试（用假内核树）
-action.yml                          别的仓库一行 uses 就能用
-manifest.json                       每条补丁的版本/commit/sha256/来源
-targets.json                        要镜像哪些分支，改这里就能加版本/换源
+4.19/kernel-4.19.patch             mirrored SUSFS patch; one directory per kernel series
+5.15/gki-android14-5.15.patch      when a series has multiple upstream branches, the file name is the branch
+<series>/fixups/*.patch            optional tree-specific corrections, applied after SUSFS in file-name order
+nomount/nomount-v2.3.1.patch       NoMount file set (fs/nomount/*), independent of kernel series
+apply.sh                           single entry point: patches, fs hooks, defconfig switches
+scripts/sync.py                    upstream mirror, regenerates patches and manifest.json
+scripts/check_patches.py           structural validation of all patches
+scripts/test-apply.sh              regression suite for apply.sh (synthetic kernel trees)
+action.yml                         composite action for use from other repositories
+integrations/nongki/               prepared patch-susfs action for NonGKI_Kernel_Build_2nd
+manifest.json                      version, commit, checksum and provenance of every patch
+targets.json                       upstream branches to mirror; the place to add a series
 ```
 
-## 快速开始
+## Requirements
+
+- Linux host or runner with `bash`, `git` (preferred) or GNU `patch`, and `findutils`;
+- `python3` (standard library only) for the synchronisation and validation scripts;
+- a kernel tree containing `fs/` and `arch/<arch>/configs/`.
+
+## Usage
+
+### Command line
 
 ```bash
-git clone https://github.com/<you>/susfs-nomount-patches
+git clone https://github.com/<owner>/susfs-nomount-patches
 cd susfs-nomount-patches
 
-# 打进内核树（先干跑确认，再真打）
-bash apply.sh --series 4.19 --root /path/to/kernel --check
-bash apply.sh --series 4.19 --root /path/to/kernel
+bash apply.sh --root /path/to/kernel --check     # dry run; the series is detected from the Makefile
+bash apply.sh --root /path/to/kernel             # apply
 
-# 只要 NoMount，或者只要 SUSFS
-bash apply.sh --series 4.19 --root /path/to/kernel --no-susfs
-bash apply.sh --series 4.19 --root /path/to/kernel --no-nomount
-
-# 5.10 / 5.15 有多条上游分支，需要点名
-bash apply.sh --series 5.15 --susfs-branch gki-android14-5.15 --root /path/to/kernel
+bash apply.sh --root /path/to/kernel --no-susfs  # NoMount only; valid for any kernel series
+bash apply.sh --list                             # list available series and branches
 ```
 
-脚本做的事，和上游 `kernel/setup.sh` 完全一样：
-
-1. `git apply`（没有 git 就 `patch -p1`）SUSFS 补丁；
-2. 打 `patches/fixups/<series>/*.patch`（有就按顺序打）；
-3. `git apply` NoMount 的 `fs/nomount/*`；
-4. `fs/Makefile` 追加 `obj-$(CONFIG_NOMOUNT) += nomount/`；
-5. `fs/Kconfig` 在最后一个 `endmenu` 前插入 `source "fs/nomount/Kconfig"`；
-6. defconfig 追加 `CONFIG_KSU_SUSFS*` 和 `CONFIG_NOMOUNT=y`。
-
-全部**幂等**：重复跑不会插两遍；已经有 `fs/susfs.c` / `fs/nomount/` 就自动跳过（`--force` 可强制）。
-`--hooks-only` 只做第 4~6 步——适合「补丁你自己用 raw URL 打了」的场景。
-
-### 在 GitHub Actions 里用
+### GitHub Actions
 
 ```yaml
-- uses: actions/checkout@v4            # 你的内核树
-- uses: <you>/susfs-nomount-patches@main
+- uses: actions/checkout@v4            # kernel tree
+- uses: <owner>/susfs-nomount-patches@main
   with:
-    series: "4.19"
     root: "."
-    defconfig: arch/arm64/configs/vendor/sdm845-perf_defconfig   # 不填则自动找
+    series: "auto"                     # default
+    # defconfig: arch/arm64/configs/vendor/sdm845-perf_defconfig   # auto-detected when omitted
 ```
 
-### 只用裸 patch URL
+Available inputs: `series`, `root`, `susfs`, `nomount`, `susfs-branch`, `defconfig`,
+`upgrade-nomount`, `fuzz`, `three-way`, `check`, `extra-args`.
 
-固定路径，上游更新后内容自动变：
+### Raw patch URLs
+
+Paths are stable, so consumers receive new versions without workflow changes:
 
 ```yaml
-CUSTOM_PATCH_ENABLE: "true"
 CUSTOM_PATCH_URLS: >-
-  https://raw.githubusercontent.com/<you>/susfs-nomount-patches/main/patches/susfs/4.19/kernel-4.19.patch,
-  https://raw.githubusercontent.com/<you>/susfs-nomount-patches/main/patches/nomount/nomount-v2.3.1.patch
+  https://raw.githubusercontent.com/<owner>/susfs-nomount-patches/main/4.19/kernel-4.19.patch,
+  https://raw.githubusercontent.com/<owner>/susfs-nomount-patches/main/nomount/nomount-v2.3.1.patch
 ```
 
-**注意**：NoMount 光打文件不够，还要那两行 fs hook。所以用裸 URL 时，后面再接一步：
+The NoMount patch contains files only; the two `fs` hooks must also be installed. This is
+provided by a subsequent step:
 
 ```yaml
-- run: bash apply.sh --series 4.19 --root . --hooks-only
+- run: bash apply.sh --root . --hooks-only    # series auto-detected; hooks and defconfig only
 ```
 
-（`apply.sh` 会跳过已存在的 `fs/nomount/`，只补 hook 和 defconfig。）
+## Behaviour
 
-## 自动更新
+`apply.sh` performs the following steps, equivalent to upstream `kernel/setup.sh`:
 
-`.github/workflows/sync.yml` 每天 04:17 UTC（北京 12:17）跑一次：
+1. apply the SUSFS patch with `git apply`, or `patch -p1` when no Git checkout is present;
+2. apply `<series>/fixups/*.patch` when the directory exists;
+3. add `fs/nomount/*`;
+4. append `obj-$(CONFIG_NOMOUNT) += nomount/` to `fs/Makefile`;
+5. insert `source "fs/nomount/Kconfig"` before the final `endmenu` in `fs/Kconfig`;
+6. append the `CONFIG_KSU_SUSFS*` and `CONFIG_NOMOUNT=y` switches to the defconfig.
 
-1. `sync.py` 拉上游：
-   - SUSFS：GitLab API 列 `kernel_patches/` → 取 `*_add_susfs_in_*.patch` 原样写成
-     `patches/susfs/<series>/<branch>.patch`；
-   - NoMount：解析 `releases/latest` 的 302 拿 tag → 下 tag 的 tarball → `kernel/src/*`
-     变成新增文件补丁。
-2. 有变化才继续：`check_patches.py` 结构校验 → `shellcheck apply.sh` → commit → 打 tag
-   `sync-YYYYMMDD` → Release 附全部补丁 + manifest。
-3. 没变化什么都不做。
+All steps are idempotent. A tree that already contains `fs/susfs.c` or `fs/nomount/` is detected
+and skipped rather than patched twice.
 
-两个上游的坑都处理了：
+Frequently used options:
 
-| 坑 | 处理 |
+| Option | Description |
 |---|---|
-| GitLab 匿名 IP 常吃 `429`，`Retry-After` 是分钟级（实测 2343s） | 只重试一次（≤10s），失败立刻切 GitHub 镜像 `Zhanfg/susfs4ksu`，走 codeload，不占 API 配额 |
-| GitHub 匿名 API 60 次/小时 | 补丁走 codeload、tag 走 302 解析；API 只做锦上添花的 commit 记录，失败就降级 |
-| 国内 `raw.githubusercontent.com` 常被墙 | 补丁在 Actions 里下载没问题；本地用 `apply.sh`（它读本地 `patches/`） |
+| `--series <ver>` / `--series auto` | select the kernel series; `auto` reads `VERSION` and `PATCHLEVEL` from the kernel `Makefile` (default) |
+| `--susfs-branch <name>` | select the upstream branch when a series provides more than one |
+| `--check` | dry run; no files are modified |
+| `--no-susfs`, `--no-nomount` | apply only one component |
+| `--upgrade-nomount` | replace an existing `fs/nomount/` with the mirrored revision |
+| `--hooks-only` | install hooks and defconfig switches only |
+| `--3way`, `--fuzz N` | more permissive application modes; see [Portability](#portability) |
 
-> 建议加一个 `GITLAB_TOKEN` secret（read_api 即可），这样永远不会吃 429，镜像只是兜底。
+## Upstream synchronisation
 
-## 覆盖的版本
+`.github/workflows/sync.yml` runs daily at 04:17 UTC:
 
-| 内核 | SUSFS 分支 |
+1. SUSFS patches are retrieved from the `kernel_patches/*_add_susfs_in_*.patch` files of each
+   configured branch of `simonpunk/susfs4ksu`;
+2. NoMount is retrieved from the latest release tag of `maxsteeel/nomount` (`kernel/src/`);
+3. if and only if the content changed, the result is committed, tagged `sync-YYYYMMDD`, and
+   published as a release containing every patch and `manifest.json`;
+4. otherwise the run performs no write operations.
+
+| Upstream constraint | Handling |
 |---|---|
-| 4.9 / 4.14 / 4.19 / 5.4 | `kernel-4.9` / `kernel-4.14` / `kernel-4.19` / `kernel-5.4` |
-| 5.10 | `gki-android12-5.10`、`gki-android13-5.10` |
-| 5.15 | `gki-android13-5.15`、`gki-android14-5.15` |
-| 6.1 / 6.6 / 6.12 | `gki-android14-6.1` / `gki-android15-6.6` / `gki-android16-6.12` |
+| GitLab rate-limits anonymous clients (`429`, `Retry-After` in minutes) | one short retry, then the GitHub mirror `Zhanfg/susfs4ksu` is used through codeload |
+| GitHub anonymous API quota (60 requests per hour) | patches are fetched through codeload and the release tag through a redirect; API calls are best-effort |
+| `raw.githubusercontent.com` is unavailable in some networks | irrelevant inside Actions; local use relies on the checkout |
 
-NoMount 是 `v2.3.1` 的 `fs/nomount/*`，与 kernel 版本无关（`< 5.10` 编译进内核，`5.10+` 也可以走 LKM）。
+Two operational recommendations:
 
-### 4.19 的现实（实测过）
+- configure a `GITLAB_TOKEN` secret with `read_api` scope to avoid rate limiting;
+- GitHub suspends scheduled workflows on public repositories after 60 days without activity;
+  a manual `Run workflow` once a month prevents this.
 
-上游 `kernel-4.19` 分支 2025-02 就停更了。实测（2026-12-11）：这条补丁 **打不上**
-stock 4.19.325 和 LineageOS sdm845 树，第一个冲突在 `fs/dcache.c`
-（`bit_spinlock.h` vs `rculist_bl.h`）——它是对着某个特定 4.19 树生成的。
+## Supported kernel series
 
-所以你手上那棵 `mix2s-k4.19-bakasu-susfs-nomount` 用的是社区移植的 v2.4.0，不是这个镜像。
-`apply.sh` 检测到 `fs/susfs.c` 会自动跳过，不会二次打。
+| Kernel | Directory / file |
+|---|---|
+| 4.9 / 4.14 / 4.19 / 5.4 | `4.9/kernel-4.9`, `4.14/kernel-4.14`, `4.19/kernel-4.19`, `5.4/kernel-5.4` |
+| 5.10 | `5.10/gki-android12-5.10`, `5.10/gki-android13-5.10` |
+| 5.15 | `5.15/gki-android13-5.15`, `5.15/gki-android14-5.15` |
+| 6.1 / 6.6 / 6.12 | `6.1/gki-android14-6.1`, `6.6/gki-android15-6.6`, `6.12/gki-android16-6.12` |
 
-要 4.19 也能用，改 `targets.json` 换源（`from:`），下次 sync 就会镜像那个文件：
+All entries use the `.patch` extension.
 
-```jsonc
-{ "series": "4.19", "branch": "kernel-4.19",
-  "from": { "repo": "JackA1ltman/susfs_4.19_lastest_sussu", "ref": "main",
-            "path": "kernel_patches/50_add_susfs_in_kernel-4.19.patch" } }
-```
+## Portability
 
-manifest 里 `via` 会写成 `pinned:<repo>@<ref>`，来源一目了然。设备专用的小修正放
-`patches/fixups/4.19/`（就是参考项目里 `mix2s_aosp_a15_419/susfs_fixed.patch` 那种定位），
-`apply.sh` 会在 SUSFS 之后按文件名顺序打。
-
-## 和 KernelSU / BakaSU 的关系
-
-- SUSFS 的开关是 `CONFIG_KSU_SUSFS` 系列，**KernelSU 驱动本身不在这里**，由你的 KSU 源码提供；
-- 管理器 APK 的签名要和内核里写死的一致，那是 KSU 那边的事，和这些补丁无关；
-- NoMount 打完只是「内核支持」，注入规则还要装 NoMount 的 metamodule。
-
-## 校验
+The kernel series is read from the kernel `Makefile`, so no change is required for a different
+device or tree:
 
 ```bash
-python3 scripts/check_patches.py     # 每个 patch 的 hunk 计数、换行、sha256 与 manifest 是否对得上
-bash scripts/test-apply.sh           # apply.sh 回归测试（假内核树，9 组用例）
-python3 scripts/sync.py --check      # 上游有没有动
+bash apply.sh --root /path/to/kernel --check
 ```
 
-## 加版本 / 加设备
+If a patch does not apply, four strategies are available, in ascending order of intervention:
+
+1. `--3way` — three-way merge inside a Git checkout, absorbing line offsets;
+2. `--fuzz 1` or `--fuzz 2` — apply with GNU patch and context fuzz;
+3. change the source — add a `from` object (`repo`, `ref`, `path`) to the series in `targets.json`;
+4. persist a correction — place it in `<series>/fixups/` so that every rebuild includes it.
+
+Two properties should be noted:
+
+- **SUSFS patches are generated against specific kernel trees.** Each patch is produced by diffing a
+  particular vendor or ROM tree (for example a CAF or LineageOS sdm845 tree). A vanilla mainline tree
+  does not contain the backports those trees carry, so the contexts differ and the hunks are rejected.
+  As a reference point, both published 4.19 patches were tested against an unmodified 4.19.325 tree:
+  the upstream patch conflicts in `fs/proc/task_mmu.c` and `include/linux/mount.h`, the community
+  4.19 port conflicts in `fs/devpts/inode.c` and `fs/open.c`. Any tree that diverges from the patch's
+  base behaves the same way; a tree matching the base accepts it.
+- **NoMount is independent of the kernel series.** `nomount/nomount-<tag>.patch` applies from 4.4 to
+  6.18 because `nomount.c` contains `LINUX_VERSION_CODE` branches. For an unsupported series, use
+  `--no-susfs` and apply NoMount only.
+
+## NonGKI_Kernel_Build_2nd integration
+
+In that framework `PATCHES_*` constitutes a **fixup channel**: the framework first applies its own
+bundled base patch (`/tmp/Patches/Patch/susfs_patch_to_<ver>.patch`) and only then applies
+`PATCHES_SOURCE/<folder>/<name>.patch`. Configuring the four environment variables alone therefore
+cannot replace the base patch.
+
+`integrations/nongki/patch-susfs.action.yml` is a modified action that treats the first entry of
+`SUSFS_PATCH_FIXED` as the base patch, falling back to the bundled patch when the file is absent
+from the source repository. After replacing `.github/workflows/patch-susfs/action.yml` in the build
+repository once, each device only requires:
+
+```yaml
+PATCHES_SOURCE: "<owner>/susfs-nomount-patches"
+PATCHES_BRANCH: "main"
+SUSFS_FOLDER_FIXED: "4.19"          # directory
+SUSFS_PATCH_FIXED: "kernel-4.19"    # file; comma-separated, additional entries are fixups
+```
+
+Constant switches: `SUSFS_ENABLE: "true"` and `SUSFS_FIXED: "true"`.
+See [`integrations/nongki/README.md`](integrations/nongki/README.md).
+
+For NoMount, the framework's `NOMOUNT_ENABLE: "true"` already executes upstream `kernel/setup.sh`
+and appends `CONFIG_NOMOUNT=y`. This is functionally equivalent to `apply.sh` but does not pin a
+revision; disable it and use the action above when a pinned and verified revision is required.
+
+## Trees with existing integration
+
+| Situation | Follows upstream automatically |
+|---|---|
+| Kernel tree without SUSFS or NoMount | Yes — build against the stable URL or the action |
+| Kernel tree that already contains SUSFS or NoMount | No — `apply.sh` detects `fs/susfs.c` and `fs/nomount/` and skips them; this is an idempotency guard, not an upgrade mechanism |
+
+The skip rule and patch applicability are independent: the skip only prevents a second application
+of the same component, whereas a failed `git apply` indicates that the tree does not match the base
+the patch was generated from. The two cases are distinguishable from the output: `already in tree ...
+-> skipped` means the component is present, while `git apply --check failed` or a context mismatch
+means the base differs.
+
+- **NoMount** can be upgraded in place:
+  `bash apply.sh --root <tree> --no-susfs --upgrade-nomount` replaces `fs/nomount/` as a whole;
+  the hooks are not duplicated.
+- **SUSFS** should be rebuilt instead. Maintain the tree as a base plus a patch series and replay
+  it when upstream changes, recording conflict resolutions under `<series>/fixups/`. SUSFS modifies
+  more than twenty core files, and no reliable version-to-version delta exists.
+
+## Verification
+
+```bash
+python3 scripts/check_patches.py     # hunk counts, line endings, checksums against manifest.json
+bash scripts/test-apply.sh           # apply.sh regression suite on synthetic kernel trees
+python3 scripts/sync.py --check      # reports whether upstream has changed
+```
+
+The synchronisation workflow runs the first two checks together with `shellcheck` whenever the
+content changes, before committing and publishing.
+
+## Adding a kernel series
 
 ```jsonc
-// targets.json -> susfs.targets 加一行
-{ "series": "5.4", "branch": "kernel-5.4" }
+// targets.json -> susfs.targets
+{ "series": "6.18", "branch": "gki-android17-6.18" }
 ```
 
-设备专用补丁直接丢进 `patches/fixups/<series>/`，命名用 `0001-xxx.patch` 控制顺序。
+```bash
+python3 scripts/sync.py --update
+git add -A && git commit -m "add 6.18" && git push
+```
 
-## 许可
+## Relationship to KernelSU
 
-- `patches/susfs/**`、`patches/nomount/**`：上游 GPL-2.0，原样保留
-- `apply.sh`、`scripts/**`、`action.yml`、workflow：MIT
+This repository covers the kernel side only: the `CONFIG_KSU_SUSFS*` and `CONFIG_NOMOUNT` switches
+and the code they enable.
 
-详见 [NOTICE](NOTICE)。
+- the KernelSU driver (`drivers/kernelsu`) is supplied by the KernelSU sources in use;
+- the manager application signature must match the certificate compiled into the kernel;
+- NoMount integration adds kernel support only; injecting rules still requires its metamodule.
 
-## 致谢
+## License
 
-simonpunk（SUSFS）、maxsteeel（NoMount）、JackA1ltman（非 GKI 补丁生态）。
+- `<series>/*.patch` and `nomount/*.patch`: GPL-2.0, mirrored unchanged; provenance and checksums
+  are recorded in `manifest.json`;
+- `apply.sh`, `scripts/**`, `action.yml` and the workflows: MIT.
+
+See [NOTICE](NOTICE) and [LICENSE](LICENSE).
+
+## Acknowledgements
+
+simonpunk (SUSFS), maxsteeel (NoMount), JackA1ltman (non-GKI patch ecosystem), and the maintainers
+of the kernel trees targeted by these patches.
