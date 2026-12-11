@@ -1,0 +1,93 @@
+name: Sync upstream patches
+
+# Keeps patches/ in lock-step with upstream - patches only, no kernel sources:
+#   * gitlab.com/simonpunk/susfs4ksu  (one branch per kernel series)
+#   * github.com/maxsteeel/nomount    (latest release tag -> fs/nomount/* files)
+# Runs daily; commits + tags + publishes a release only when something moved.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"        # 04:17 UTC = 12:17 Asia/Shanghai
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "What to refresh"
+        type: choice
+        options: [all, susfs, nomount]
+        default: all
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch upstream patches
+        id: fetch
+        env:
+          # optional but strongly recommended: GitLab throttles anonymous IPs hard
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 scripts/sync.py --update --only "${{ inputs.only || 'all' }}"
+          # manifest.json is only written when the run completed, so a hard failure
+          # above never leaves a half-updated snapshot to commit
+          if [ -n "$(git status --porcelain -- patches manifest.json)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate patch structure + manifest hashes
+        if: steps.fetch.outputs.changed == 'true'
+        run: python3 scripts/check_patches.py
+
+      - name: Shellcheck the applier
+        if: steps.fetch.outputs.changed == 'true'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
+          shellcheck --severity=warning apply.sh
+
+      - name: Summary
+        if: steps.fetch.outputs.changed == 'true'
+        run: python3 scripts/summary.py | tee "$RUNNER_TEMP/notes.md"
+
+      - name: Commit, tag, release
+        if: steps.fetch.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A patches manifest.json
+          git commit -m "chore(sync): upstream refresh $(date -u +%Y-%m-%d)"
+          tag="sync-$(date -u +%Y%m%d)"
+          git tag -f "$tag"
+          git push origin "HEAD:${{ github.ref_name }}"
+          git push -f origin "$tag"
+
+          # every patch (and the manifest) as a release asset: stable download URLs
+          mapfile -t assets < <(find patches -name '*.patch' | sort)
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release delete "$tag" --yes
+          fi
+          gh release create "$tag" \
+            --title "SUSFS + NoMount mirror $tag" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            --latest \
+            "${assets[@]}" manifest.json
