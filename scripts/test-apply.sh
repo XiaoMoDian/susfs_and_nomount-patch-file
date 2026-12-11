@@ -12,7 +12,11 @@ trap 'rm -rf "$WORK"' EXIT
 mk_tree() {
   local dir="$1" gitmode="${2:-}"
   mkdir -p "$dir/fs" "$dir/arch/arm64/configs"
-  printf 'obj-y += foo/\nobj-$(CONFIG_EFIVAR_FS) += efivarfs/\n' > "$dir/fs/Makefile"
+  # quoted heredoc: $() below is literal kernel Makefile syntax, not shell
+  cat > "$dir/fs/Makefile" <<'EOF'
+obj-y += foo/
+obj-$(CONFIG_EFIVAR_FS) += efivarfs/
+EOF
   printf 'menu "File systems"\n\nsource "fs/nls/Kconfig"\n\nendmenu\n' > "$dir/fs/Kconfig"
   printf 'CONFIG_ARM64=y\n' > "$dir/arch/arm64/configs/polaris_defconfig"
   if [ "$gitmode" = git ]; then
@@ -28,7 +32,7 @@ echo
 echo "== 1. git tree, NoMount only, real run"
 T1="$WORK/t1"; mk_tree "$T1" git
 bash "$REPO/apply.sh" --series 4.19 --root "$T1" --no-susfs 2>&1 | grep -v '^warning' || true
-[ "$(ls "$T1/fs/nomount" | wc -l)" -eq 4 ] || { echo "FAIL: fs/nomount files"; exit 1; }
+[ "$(find "$T1/fs/nomount" -maxdepth 1 -type f | wc -l)" -eq 4 ] || { echo "FAIL: fs/nomount files"; exit 1; }
 [ "$(grep -c nomount "$T1/fs/Makefile")" -eq 1 ] || { echo "FAIL: Makefile hook"; exit 1; }
 [ "$(grep -c 'fs/nomount/Kconfig' "$T1/fs/Kconfig")" -eq 1 ] || { echo "FAIL: Kconfig hook"; exit 1; }
 [ "$(grep -c NOMOUNT "$T1/arch/arm64/configs/polaris_defconfig")" -eq 1 ] || { echo "FAIL: defconfig"; exit 1; }
@@ -53,7 +57,7 @@ echo "ok: dry run is read-only"
 echo
 echo "== 4. non-git tree, real run (patch -p1 path)"
 bash "$REPO/apply.sh" --series 4.19 --root "$T2" --no-susfs >/dev/null
-[ "$(ls "$T2/fs/nomount" | wc -l)" -eq 4 ] || { echo "FAIL: patch -p1 path"; exit 1; }
+[ "$(find "$T2/fs/nomount" -maxdepth 1 -type f | wc -l)" -eq 4 ] || { echo "FAIL: patch -p1 path"; exit 1; }
 echo "ok: gnu patch path"
 
 echo
