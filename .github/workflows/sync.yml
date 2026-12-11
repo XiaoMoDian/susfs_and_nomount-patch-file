@@ -56,11 +56,11 @@ jobs:
         if: steps.fetch.outputs.changed == 'true'
         run: python3 scripts/check_patches.py
 
-      - name: Shellcheck the applier
+      - name: Shellcheck the scripts
         if: steps.fetch.outputs.changed == 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq shellcheck
-          shellcheck --severity=warning apply.sh
+          shellcheck apply.sh scripts/test-apply.sh
 
       - name: Summary
         if: steps.fetch.outputs.changed == 'true'
