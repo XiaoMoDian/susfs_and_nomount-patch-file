@@ -1,0 +1,31 @@
+NOTICE
+======
+
+This repository mirrors third-party kernel patches. They are not modified, except
+for NoMount being re-expressed as a "new files" unified diff (content unchanged).
+
+SUSFS
+-----
+patches/susfs/**
+  upstream : https://gitlab.com/simonpunk/susfs4ksu
+  author   : simonpunk
+  license  : GPL-2.0
+  note     : one branch per kernel series; the patch file in kernel_patches/ is
+             mirrored byte-for-byte. When GitLab is unreachable the same file is
+             taken from the GitHub mirror Zhanfg/susfs4ksu (see manifest.json,
+             field "via").
+
+NoMount
+-------
+patches/nomount/**
+  upstream : https://github.com/maxsteeel/nomount
+  author   : maxsteeel
+  license  : GPL-2.0
+  note     : fs/nomount/* comes from kernel/src of the latest release tag. The
+             fs/Makefile + fs/Kconfig edits are made by apply.sh at apply time
+             (same two edits as upstream kernel/setup.sh), so no kernel file is
+             distributed here.
+
+Tooling
+-------
+apply.sh, scripts/, action.yml, .github/workflows/, README.md: MIT (see LICENSE).

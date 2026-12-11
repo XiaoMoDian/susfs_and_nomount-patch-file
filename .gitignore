@@ -1,0 +1,8 @@
+# --- python ---
+__pycache__/
+*.py[cod]
+
+# --- local scratch ---
+sync.log
+out/
+/tmp/
