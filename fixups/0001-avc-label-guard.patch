@@ -1,0 +1,12 @@
+diff --git a/security/selinux/avc.c b/security/selinux/avc.c
+index 736419e..88e593e 100644
+--- a/security/selinux/avc.c
++++ b/security/selinux/avc.c
+@@ -13,6 +13,7 @@ static void avc_dump_query(struct audit_buffer *ab, u32 ssid, u32 tsid, u16 tcla
+ 	}
+ 
+ #ifdef CONFIG_KSU_SUSFS
++	if (0) goto bypass_orig_flow;	/* keeps the label referenced when the spoof block is absent */
+ bypass_orig_flow:
+ #endif
+ 	BUG_ON(!tclass || tclass >= ARRAY_SIZE(secclass_map));
