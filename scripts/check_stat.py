@@ -52,6 +52,17 @@ def main() -> int:
         return 1
 
     failures = 0
+
+    # dirs that only ship a block reference (patch assumes backports the stable base lacks)
+    for ref in sorted(STAT.glob("*/*/stat-patch.diff")):
+        if ref.with_name("fs-stat.c").exists():
+            continue
+        errs = check_diff(ref)
+        failures += len(errs)
+        for e in errs:
+            print("FAIL", e)
+        print(f"ok   {ref.relative_to(ROOT).as_posix()} (block reference)")
+
     files = sorted(STAT.glob("*/*/fs-stat.c"))
     for cfile in files:
         dfile = cfile.with_name("fs-stat.diff")
@@ -75,7 +86,8 @@ def main() -> int:
             for e in errs:
                 print("FAIL", e)
         if not any(ch in text for ch in ("susfs_sus_ino_for_generic_fillattr",
-                                          "susfs_sus_kstat_spoof_generic_fillattr")):
+                                          "susfs_sus_kstat_spoof_generic_fillattr",
+                                          "susfs_is_inode_sus_kstat")):
             print(f"FAIL {rel}: no SUSFS hook body found")
             failures += 1
 

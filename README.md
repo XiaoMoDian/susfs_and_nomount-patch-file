@@ -143,17 +143,24 @@ declarations and hook bodies inside `generic_fillattr()` / `vfs_getattr()` / `vf
 
 `stat/<series>/<branch>/` therefore ships the complete post-SUSFS file and the diff that produced it
 for every mirrored patch. Compare it with the file in the tree being patched; copy it when the base
-matches, or port the marked blocks when it does not. See [`stat/README.md`](stat/README.md).
+matches, or port the marked blocks when it does not.
+
+All mirrored patches use the SUSFS v2.x API: the non-GKI series (4.9–5.4) are pinned to the
+`NonGKI_Kernel_Build_2nd` bundle (`SUSFS_VERSION "v2.4.0"`), the GKI series come from
+`susfs4ksu`. The references therefore match one API generation; `4.9` ships a block reference only,
+because that patch assumes a tree with the `KSTAT_QUERY_FLAGS` backport.
+See [`stat/README.md`](stat/README.md).
 
 ## Upstream synchronisation
 
 `.github/workflows/sync.yml` runs daily at 04:17 UTC:
 
-1. SUSFS patches are retrieved from the `kernel_patches/*_add_susfs_in_*.patch` files of each
-   configured branch of `simonpunk/susfs4ksu`;
+1. SUSFS patches are retrieved from the configured source of each series: the
+   `NonGKI_Kernel_Build_2nd` bundle for 4.9/4.14/4.19/5.4, and the `kernel_patches/` files of the
+   matching branches of `simonpunk/susfs4ksu` for 5.10 and newer;
 2. NoMount is retrieved from the latest release tag of `maxsteeel/nomount` (`kernel/src/`);
-3. if and only if the content changed, the result is committed, tagged `sync-YYYYMMDD`, and
-   published as a release containing every patch and `manifest.json`;
+3. if and only if the content changed, `stat/` is regenerated, the validators run, the result is
+   committed and tagged `sync-YYYYMMDD`, and published as a release with every patch and `manifest.json`;
 4. otherwise the run performs no write operations.
 
 | Upstream constraint | Handling |

@@ -139,15 +139,21 @@ NoMount 补丁仅包含文件，两处 `fs` 钩子仍需安装，可通过后续
 
 因此 `stat/<series>/<branch>/` 为每份补丁提供打补丁后的完整文件及对应差异。可将其与被修改的
 内核树中同名文件比较：基准一致时可直接替换，不一致时按差异中标明的代码块移植。
-详见 [`stat/README.md`](stat/README.md)。
+
+所有镜像补丁统一为 SUSFS v2.x API：非 GKI 系列（4.9–5.4）固定取自
+`NonGKI_Kernel_Build_2nd` 内置补丁（`SUSFS_VERSION "v2.4.0"`），GKI 系列取自 `susfs4ksu`。
+参考文件因此对应同一代 API；其中 `4.9` 仅提供块参考，因为该补丁假设内核具备
+`KSTAT_QUERY_FLAGS` 回移。详见 [`stat/README.md`](stat/README.md)。
 
 ## 上游同步
 
 `.github/workflows/sync.yml` 每日 04:17 UTC 执行：
 
-1. 从 `simonpunk/susfs4ksu` 各已配置分支的 `kernel_patches/*_add_susfs_in_*.patch` 获取 SUSFS 补丁；
+1. 按系列从对应来源获取 SUSFS 补丁：4.9/4.14/4.19/5.4 取自 `NonGKI_Kernel_Build_2nd` 的内置补丁，
+   5.10 及以上取自 `simonpunk/susfs4ksu` 对应分支的 `kernel_patches/`；
 2. 从 `maxsteeel/nomount` 最新 release tag 的 `kernel/src/` 获取 NoMount；
-3. 仅在内容发生变化时提交、打 `sync-YYYYMMDD` 标签，并发布包含全部补丁与 `manifest.json` 的 release；
+3. 仅在内容发生变化时：重新生成 `stat/`、执行校验、提交并打 `sync-YYYYMMDD` 标签，发布包含全部补丁与
+   `manifest.json` 的 release；
 4. 无变化时不执行任何写入。
 
 | 上游限制 | 处理方式 |

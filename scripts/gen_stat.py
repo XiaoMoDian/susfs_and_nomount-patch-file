@@ -9,14 +9,16 @@ For each ``<series>/<branch>.patch`` this script:
      falling back to ``patch -F3`` so line offsets in stable branches do not
      matter);
   4. writes ``stat/<series>/<branch>/fs-stat.c`` (the complete modified file) and
-     ``stat/<series>/<branch>/fs-stat.diff`` (stock -> modified).
+     ``stat/<series>/<branch>/fs-stat.diff`` (stock -> modified); when the hunks do not fit
+     the stable base, ``stat-patch.diff`` is written as a block reference instead.
 
 The result is a reference for trees whose own ``fs/stat.c`` no longer matches the
 patch context: compare your file with the generated one and port the marked
 blocks, or copy it when your base is identical.
 
-GKI series are generated against Android common trees, not stable branches. Provide
-pre-fetched bases and point the script at them:
+GKI series are generated against Android common trees (aosp-mirror/kernel_common),
+fetched through the GitHub contents API; the stable branch is used as a fallback.
+A local cache can be provided instead:
 
   STAT_BASE_DIR=/path/to/bases python3 scripts/gen_stat.py
 
@@ -29,6 +31,8 @@ Usage:
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 import re
 import shutil
@@ -45,6 +49,32 @@ BASE_URL = "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/pla
 # GKI series are generated against Android common trees rather than stable branches.
 # Put a pre-fetched copy at $STAT_BASE_DIR/<branch>.c to use it instead of the URL.
 BASE_DIR = os.environ.get("STAT_BASE_DIR", "")
+
+# GKI branches: the patches are generated against Android common trees, so pull the
+# stock stat.c from there instead of the stable branch. Falls back to the stable
+# branch (with a warning) when the API is unavailable.
+GKI_BASES = {
+    "gki-android12-5.10": ("aosp-mirror/kernel_common", "android12-5.10"),
+    "gki-android13-5.10": ("aosp-mirror/kernel_common", "android13-5.10"),
+    "gki-android13-5.15": ("aosp-mirror/kernel_common", "android13-5.15"),
+    "gki-android14-5.15": ("aosp-mirror/kernel_common", "android14-5.15"),
+    "gki-android14-6.1": ("aosp-mirror/kernel_common", "android14-6.1"),
+    "gki-android15-6.6": ("aosp-mirror/kernel_common", "android15-6.6"),
+    "gki-android16-6.12": ("aosp-mirror/kernel_common", "android16-6.12"),
+}
+
+
+def github_file(repo: str, path: str, ref: str) -> bytes:
+    """Fetch one file through the GitHub contents API (works inside Actions)."""
+    url = f"https://api.github.com/repos/{repo}/contents/{path}?ref={ref}"
+    headers = {"User-Agent": "gen-stat/1.0", "Accept": "application/vnd.github+json"}
+    token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(req, timeout=120) as resp:
+        data = json.load(resp)
+    return base64.b64decode(data["content"])
 
 BRANCHES = {
     "4.9": "linux-4.9.y",
@@ -64,11 +94,19 @@ def run(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess:
 
 
 def fetch_stock(branch_key: str, stable_branch: str) -> bytes:
-    """branch_key selects a cached base (e.g. a GKI branch); stable_branch is the URL fallback."""
+    """BASE_DIR cache -> Android common (GKI) -> stable branch."""
     if BASE_DIR:
         local = Path(BASE_DIR) / f"{branch_key}.c"
         if local.is_file():
             return local.read_bytes()
+
+    if branch_key in GKI_BASES:
+        repo, ref = GKI_BASES[branch_key]
+        try:
+            return github_file(repo, "fs/stat.c", ref)
+        except Exception as exc:  # noqa: BLE001 - offline / quota: fall back to stable
+            print(f"  .. {branch_key}: {repo}@{ref} unavailable ({exc}), using {stable_branch}")
+
     url = BASE_URL.format(branch=stable_branch)
     req = urllib.request.Request(url, headers={"User-Agent": "gen-stat/1.0"})
     with urllib.request.urlopen(req, timeout=180) as resp:
@@ -104,6 +142,10 @@ def main() -> int:
             print(f"skip {patch}: no fs/stat.c changes")
             continue
 
+        dest = OUT / series / branch
+        for stale in ("fs-stat.c", "fs-stat.diff", "stat-patch.diff"):
+            (dest / stale).unlink(missing_ok=True)
+
         stock = fetch_stock(branch, BRANCHES[series])
         with tempfile.TemporaryDirectory() as tmp:
             tree = Path(tmp) / "tree"
@@ -121,9 +163,13 @@ def main() -> int:
             if check.returncode != 0:
                 dry = run(["patch", "-p1", "--forward", "--batch", "--dry-run", "-F3", "-i", str(patch_file)], tree)
                 if dry.returncode != 0:
-                    print(f"FAIL {series}/{branch}: hunks do not fit the stable base")
-                    print((check.stderr or dry.stdout).strip()[:300])
-                    results.append((series, branch, "failed"))
+                    # Keep the hunks as a block reference: some patches assume trees with
+                    # backports the stable branch does not carry (e.g. 4.9 + KSTAT_QUERY_FLAGS).
+                    dest = OUT / series / branch
+                    dest.mkdir(parents=True, exist_ok=True)
+                    (dest / "stat-patch.diff").write_text(section, encoding="utf-8")
+                    print(f"warn {series}/{branch}: stable base does not match, block reference only")
+                    results.append((series, branch, "block reference only (stable base does not match)"))
                     continue
                 run(["patch", "-p1", "--forward", "--batch", "-F3", "-i", str(patch_file)], tree)
                 mode = "patch -F3"
@@ -148,14 +194,25 @@ def main() -> int:
             results.append((series, branch, f"ok ({mode})"))
 
     OUT.mkdir(exist_ok=True)
+
+    # accumulate results so partial runs (gen_stat.py 4.19) do not drop other rows
+    status_file = OUT / ".status.json"
+    state: dict[str, str] = {}
+    if status_file.is_file():
+        state = json.loads(status_file.read_text(encoding="utf-8"))
+    for series, branch, status in results:
+        state[f"{series}/{branch}"] = status
+    status_file.write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
     lines = ["# Generation status", ""]
     lines.append("Generated by `scripts/gen_stat.py` from each mirrored SUSFS patch and the stock")
-    lines.append("`fs/stat.c` of the matching stable branch (`git.kernel.org`).")
+    lines.append("`fs/stat.c` of the matching base (stable branch, or Android common for GKI).")
     lines.append("")
     lines.append("| Series | Branch | Result |")
     lines.append("|---|---|---|")
-    for series, branch, status in results:
-        lines.append(f"| {series} | `{branch}` | {status} |")
+    for key in sorted(state, key=lambda k: (k.split("/")[0].split("."), k)):
+        series, branch = key.split("/", 1)
+        lines.append(f"| {series} | `{branch}` | {state[key]} |")
     (OUT / "STATUS.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"\nwrote {OUT.relative_to(ROOT)}/")
     return 0

@@ -18,16 +18,20 @@ cp NonGKI_Kernel_Patches/$SUSFS_FOLDER_FIXED/$SUSFS_PATCH_FIXED.patch ./   # 修
 修正补丁。因此，仅配置这四项无法替换框架自带的基础补丁；若将完整补丁填入修正通道，
 基础补丁与完整补丁将被先后应用，产生冲突。
 
-## 一次性配置
+## 替换方式
 
-以本仓库提供的 `patch-susfs.action.yml` 替换构建仓库中的同名文件：
+构建仓库通常就是该框架的一份副本（工作流路径为 `./.github/workflows/...`），因此替换是**一个文件**的事：
 
 ```
-<构建仓库>/.github/workflows/patch-susfs/action.yml
+<构建仓库>/.github/workflows/patch-susfs/action.yml   <- 用本目录的 patch-susfs.action.yml 覆盖
 ```
 
-该版本将 `SUSFS_PATCH_FIXED` 的第一项作为基础补丁；当来源仓库中不存在对应文件时，
-回退至框架自带的基础补丁，因此既有配置不受影响。
+其余步骤（`patch-nomount`、`patch-rekernel`、`build-process`、`pack-process` 等）保持原样，
+`SUSFS_ENABLE`、`SUSFS_FIXED` 等环境变量也仍然由框架读取，只是基础补丁的来源改成
+`PATCHES_SOURCE`。
+
+如果构建仓库通过 `uses: JackA1ltman/NonGKI_Kernel_Build_2nd/.github/workflows/...@ref` 远程引用
+框架，则需要把框架 fork 到自己的账号、在 fork 中替换该文件，再把引用指向自己的 fork。
 
 ## 每台设备的配置
 
@@ -83,7 +87,20 @@ SUSFS_FIXED: "true"       # 允许克隆 PATCHES_SOURCE
 - 设为 `"false"`，并在 Build Process 之前加入
   `uses: <owner>/susfs-nomount-patches@main`（`series: "auto"`），以获得锁定版本与校验。
 
+## 构建验证记录
+
+| 日期 | 集成方式 | 结果 |
+|---|---|---|
+| 2026-12-12 | 四行 env + 本目录的 `patch-susfs.action.yml` | 编译通过 |
+
+本次仅确认**编译通过**，尚未取用内核内嵌配置、也未刷机验证。编译通过不等于功能生效：若补丁产生
+`.rej` 而框架以 `|| true` 继续，或 defconfig 中的 `CONFIG_KSU_SUSFS*` 被 `olddefconfig` 丢弃，
+产物仍会编译成功但不含 SUSFS。
+
+打包前建议执行一次 `verify-config.sh`（见下），刷机后再取 `/proc/config.gz` 与 `kallsyms` 复核。
+
 ## 验证
+
 
 修改后的步骤已在合成内核树上验证（直接从 action 中提取 shell 片段执行）：
 
@@ -96,3 +113,21 @@ ok: bundled patch not used
 ```
 
 结论：第一项作为基础补丁、其余项作为修正补丁、基础补丁不会重复应用、来源缺失时回退至原逻辑。
+
+## 内嵌配置校验脚本
+
+`verify-config.sh` 在构建结束后读取 `Image` / `Image.gz` 的内嵌配置，检查
+`CONFIG_KSU`、`CONFIG_KSU_SUSFS`、`CONFIG_NOMOUNT` 是否真的为 `y`：
+
+```yaml
+      - name: Verify kernel switches
+        run: bash verify-config.sh "$GITHUB_WORKSPACE/device_kernel"
+```
+
+刷机后：
+
+```bash
+adb shell "zcat /proc/config.gz | grep -E 'CONFIG_(KSU|NOMOUNT)'"
+adb shell "cat /proc/kallsyms | grep -c susfs"     # 期望 > 0
+adb shell "ls -l /proc/susfs* 2>/dev/null || true"
+```

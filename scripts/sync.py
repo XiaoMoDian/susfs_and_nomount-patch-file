@@ -382,55 +382,10 @@ def sync_nomount(cfg: dict, prev_tag: str | None = None) -> dict:
 # --------------------------------------------------------------------------- #
 # Manifest
 # --------------------------------------------------------------------------- #
-def check_upstream_changed(cfg: dict, previous: dict) -> bool:
-    """快速探测上游是否有变化（不下载补丁文件）"""
-    # 1. 检查 NoMount 最新 Tag
-    prev_nomount = previous.get("nomount", {})
-    if prev_nomount.get("tag"):
-        try:
-            latest_tag = github_latest_tag(cfg["nomount"]["repo"])
-            if latest_tag != prev_nomount["tag"]:
-                print(f"[check] NoMount updated: {prev_nomount['tag']} -> {latest_tag}")
-                return True
-        except Exception as e:
-            print(f"[check] NoMount check failed: {e}", file=sys.stderr)
-
-    # 2. 检查 SUSFS 各分支最新 Commit
-    prev_susfs = previous.get("susfs", {})
-    prev_patches = {(p["series"], p["branch"]): p for p in prev_susfs.get("patches", [])}
-    s_cfg = cfg["susfs"]
-    api, project = s_cfg["api"], s_cfg["project"]
-
-    for target in s_cfg["targets"]:
-        series, branch = target["series"], target["branch"]
-        prev = prev_patches.get((series, branch))
-        if not prev or not prev.get("upstream_commit"):
-            continue
-        try:
-            info = gitlab_branch(api, project, branch)
-            latest_commit = info["commit"]["id"]
-            if latest_commit != prev["upstream_commit"]:
-                print(f"[check] SUSFS {series}/{branch} updated: {prev['upstream_commit']} -> {latest_commit}")
-                return True
-        except Exception as e:
-            print(f"[check] SUSFS {series}/{branch} check failed: {e}", file=sys.stderr)
-            # 检查失败时，为了保证不遗漏更新，默认返回 True 去执行真实拉取
-            return True
-
-    return False
-
-
 def build_manifest(cfg: dict, only: str) -> dict:
     previous = {}
     if MANIFEST.exists():
         previous = json.loads(MANIFEST.read_text(encoding="utf-8"))
-
-    # --- 新增：前置检测 ---
-    if previous and not check_upstream_changed(cfg, previous):
-        print("No updates found upstream. Exiting early.")
-        sys.exit(0)
-    # ----------------------
-
     man = {"generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
     if only in ("all", "susfs"):
         man["susfs"] = sync_susfs(cfg, previous.get("susfs"))

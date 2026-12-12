@@ -6,20 +6,75 @@
     "project_path": "simonpunk/susfs4ksu",
     "patch_pattern": "^\\d+_add_susfs_in_.*\\.patch$",
     "_mirror_comment": "GitLab throttles anonymous IPs (HTTP 429, Retry-After in minutes) and is often blocked in CN. On failure sync falls back to this GitHub mirror; manifest.json records via=github-mirror:<repo>.",
-    "mirror": { "repo": "Zhanfg/susfs4ksu" },
-    "_pinned_example": "To take one series from another maintained port instead of upstream, add \"from\": {\"repo\": \"<owner>/<repo>\", \"ref\": \"<branch>\", \"path\": \"kernel_patches/<file>.patch\"} to that target. manifest.json then shows via=pinned:<repo>@<ref>.",
+    "mirror": {
+      "repo": "Zhanfg/susfs4ksu"
+    },
+    "_pinned_example": "Non-GKI series (4.9/4.14/4.19/5.4) are taken from the maintained NonGKI_Kernel_Build_2nd bundle (SUSFS v2.x API) instead of the stale upstream kernel-4.x branches. Remove a target's \"from\" object to fall back to gitlab.com/simonpunk/susfs4ksu.",
     "targets": [
-      { "series": "4.9", "branch": "kernel-4.9" },
-      { "series": "4.14", "branch": "kernel-4.14" },
-      { "series": "4.19", "branch": "kernel-4.19" },
-      { "series": "5.4", "branch": "kernel-5.4" },
-      { "series": "5.10", "branch": "gki-android12-5.10" },
-      { "series": "5.10", "branch": "gki-android13-5.10" },
-      { "series": "5.15", "branch": "gki-android13-5.15" },
-      { "series": "5.15", "branch": "gki-android14-5.15" },
-      { "series": "6.1", "branch": "gki-android14-6.1" },
-      { "series": "6.6", "branch": "gki-android15-6.6" },
-      { "series": "6.12", "branch": "gki-android16-6.12" }
+      {
+        "series": "4.9",
+        "branch": "kernel-4.9",
+        "from": {
+          "repo": "JackA1ltman/NonGKI_Kernel_Build_2nd",
+          "ref": "mainline",
+          "path": "Patches/Patch/susfs_patch_to_4.9.patch"
+        }
+      },
+      {
+        "series": "4.14",
+        "branch": "kernel-4.14",
+        "from": {
+          "repo": "JackA1ltman/NonGKI_Kernel_Build_2nd",
+          "ref": "mainline",
+          "path": "Patches/Patch/susfs_patch_to_4.14.patch"
+        }
+      },
+      {
+        "series": "4.19",
+        "branch": "kernel-4.19",
+        "from": {
+          "repo": "JackA1ltman/NonGKI_Kernel_Build_2nd",
+          "ref": "mainline",
+          "path": "Patches/Patch/susfs_patch_to_4.19.patch"
+        }
+      },
+      {
+        "series": "5.4",
+        "branch": "kernel-5.4",
+        "from": {
+          "repo": "JackA1ltman/NonGKI_Kernel_Build_2nd",
+          "ref": "mainline",
+          "path": "Patches/Patch/susfs_patch_to_5.4.patch"
+        }
+      },
+      {
+        "series": "5.10",
+        "branch": "gki-android12-5.10"
+      },
+      {
+        "series": "5.10",
+        "branch": "gki-android13-5.10"
+      },
+      {
+        "series": "5.15",
+        "branch": "gki-android13-5.15"
+      },
+      {
+        "series": "5.15",
+        "branch": "gki-android14-5.15"
+      },
+      {
+        "series": "6.1",
+        "branch": "gki-android14-6.1"
+      },
+      {
+        "series": "6.6",
+        "branch": "gki-android15-6.6"
+      },
+      {
+        "series": "6.12",
+        "branch": "gki-android16-6.12"
+      }
     ]
   },
   "nomount": {
