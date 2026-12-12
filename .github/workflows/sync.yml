@@ -96,13 +96,15 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release delete "$tag" --yes
           fi
-          # 加上了 --clobber，强制覆盖同名附件，解决 422 报错
+          
+          # 1. 先创建空的 Release
           gh release create "$tag" \
             --title "SUSFS + NoMount mirror $tag" \
             --notes-file "$RUNNER_TEMP/notes.md" \
-            --latest \
-            --clobber \
-            "${assets[@]}" manifest.json
+            --latest
+
+          # 2. 再上传附件，并在上传时使用 --clobber 覆盖已有同名文件
+          gh release upload "$tag" "${assets[@]}" manifest.json --clobber
 
       # Optional: kick the kernel build repo so a new SUSFS/NoMount version gets
       # rebuilt immediately instead of waiting for that repo's own schedule.
