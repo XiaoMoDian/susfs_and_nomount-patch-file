@@ -28,8 +28,8 @@
  /**
   * generic_fillattr - Fill in the basic attributes from the inode struct
   * @mnt_userns:	user namespace of the mount the inode was found from
-@@ -124,10 +139,51 @@
- 				  STATX_ATTR_VERITY);
+@@ -120,10 +135,51 @@
+ 				  STATX_ATTR_DAX);
  
  	mnt_userns = mnt_user_ns(path->mnt);
 +#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
@@ -81,7 +81,7 @@
  	generic_fillattr(mnt_userns, inode, stat);
  	return 0;
  }
-@@ -185,6 +241,10 @@
+@@ -181,6 +237,10 @@
  	if (!f.file)
  		return -EBADF;
  	error = vfs_getattr(&f.file->f_path, stat, STATX_BASIC_STATS, 0);
@@ -92,7 +92,7 @@
  	fdput(f);
  	return error;
  }
-@@ -225,6 +285,18 @@
+@@ -221,6 +281,18 @@
  	unsigned int lookup_flags = getname_statx_lookup_flags(flags);
  	int error;
  
@@ -111,9 +111,9 @@
  	if (flags & ~(AT_SYMLINK_NOFOLLOW | AT_NO_AUTOMOUNT | AT_EMPTY_PATH |
  		      AT_STATX_SYNC_TYPE))
  		return -EINVAL;
-@@ -238,7 +310,16 @@
- 	if (error)
- 		goto out_path;
+@@ -232,7 +304,16 @@
+ 
+ 	error = vfs_getattr(&path, stat, request_mask, flags);
  
 +#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT
 +	if (stat->result_mask & (STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT)) {

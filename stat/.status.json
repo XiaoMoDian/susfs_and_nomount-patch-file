@@ -1,0 +1,13 @@
+{
+  "4.14/kernel-4.14": "ok (git apply)",
+  "4.19/kernel-4.19": "ok (git apply)",
+  "4.9/kernel-4.9": "block reference only (stable base does not match)",
+  "5.10/gki-android12-5.10": "ok (git apply)",
+  "5.10/gki-android13-5.10": "ok (git apply)",
+  "5.15/gki-android13-5.15": "ok (git apply)",
+  "5.15/gki-android14-5.15": "ok (git apply)",
+  "5.4/kernel-5.4": "ok (git apply)",
+  "6.1/gki-android14-6.1": "ok (git apply)",
+  "6.12/gki-android16-6.12": "ok (git apply)",
+  "6.6/gki-android15-6.6": "ok (git apply)"
+}

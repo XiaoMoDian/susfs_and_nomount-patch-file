@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-12T06:20:41Z",
+  "generated_at": "2026-12-12T07:09:57Z",
   "susfs": {
     "project": "simonpunk/susfs4ksu",
     "source": "https://gitlab.com/simonpunk/susfs4ksu",
@@ -7,8 +7,8 @@
     "patches": [
       {
         "path": "4.9/kernel-4.9.patch",
-        "sha256": "3836f0bddd70c4632b382ab55cf0e7fc50dd1070ba8f17cc3b102a5365606b90",
-        "bytes": 202508,
+        "sha256": "ef524ecd51d999b493c06f17d0297804b166c747e880505063a061c2922dae37",
+        "bytes": 206387,
         "series": "4.9",
         "branch": "kernel-4.9",
         "upstream_patch": "kernel_patches/susfs_patch_to_4.9.patch",
@@ -44,8 +44,8 @@
       },
       {
         "path": "4.14/kernel-4.14.patch",
-        "sha256": "f7d8a889700728dc4069be3e15db86264b98d9270547519f3ef4f96c78eca774",
-        "bytes": 199266,
+        "sha256": "62027ed01b352ae03dcc03a5bb49d2121b40a6277abe1d4d99fc9fe0659cfb93",
+        "bytes": 203145,
         "series": "4.14",
         "branch": "kernel-4.14",
         "upstream_patch": "kernel_patches/susfs_patch_to_4.14.patch",
@@ -80,8 +80,8 @@
       },
       {
         "path": "4.19/kernel-4.19.patch",
-        "sha256": "7d99f169b17b88261181bca82bfbdea77c92af394a2c22515d6148aad00cf68f",
-        "bytes": 197053,
+        "sha256": "dc7d22bc6c7f918703d453c9e2cf341c5797f4bfa1ea404f88b7a4140c88dc29",
+        "bytes": 200885,
         "series": "4.19",
         "branch": "kernel-4.19",
         "upstream_patch": "kernel_patches/susfs_patch_to_4.19.patch",
@@ -116,8 +116,8 @@
       },
       {
         "path": "5.4/kernel-5.4.patch",
-        "sha256": "b9b598a800cce54d9945040a824ea8d34dde869938f275873e14ca82788aa1c9",
-        "bytes": 197650,
+        "sha256": "2a8919dfed4d4e2350b39e6fca7533eec22409283c86d07dd455a38b925ed8da",
+        "bytes": 201482,
         "series": "5.4",
         "branch": "kernel-5.4",
         "upstream_patch": "kernel_patches/susfs_patch_to_5.4.patch",
@@ -453,7 +453,7 @@
     "repo": "maxsteeel/nomount",
     "source": "https://github.com/maxsteeel/nomount",
     "tag": "v2.3.1",
-    "commit": null,
+    "commit": "dcd77d03e9912f397a586d7da81694d1628f170e",
     "patch": {
       "path": "nomount/nomount-v2.3.1.patch",
       "sha256": "5bba18a68ec0ac8de4f0020f87756af0f1b71ebf8b99f94200b2090a488e59bd",
