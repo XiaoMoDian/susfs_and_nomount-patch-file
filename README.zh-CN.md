@@ -44,6 +44,7 @@
 5.15/gki-android14-5.15.patch      同一系列存在多条上游分支时，文件名即为分支名
 <series>/fixups/*.patch            可选的树专用修正，在 SUSFS 之后按文件名顺序应用
 nomount/nomount-v2.3.1.patch       NoMount 文件集（fs/nomount/*），与内核系列无关
+stat/<series>/<branch>/            完整的内核侧 fs/stat.c 与对应差异，供该文件冲突时使用
 apply.sh                           唯一入口：补丁、fs 钩子、defconfig 开关
 scripts/sync.py                    上游镜像，重新生成补丁与 manifest.json
 scripts/check_patches.py           所有补丁的结构校验
@@ -130,6 +131,15 @@ NoMount 补丁仅包含文件，两处 `fs` 钩子仍需安装，可通过后续
 | `--upgrade-nomount` | 将现有 `fs/nomount/` 整体替换为镜像版本 |
 | `--hooks-only` | 仅安装钩子与 defconfig 开关 |
 | `--3way`、`--fuzz N` | 更宽松的应用方式，参见[移植与适配](#移植与适配) |
+
+### 完整的 fs/stat.c 参考文件
+
+`fs/stat.c` 是最容易冲突的文件：SUSFS 需要在其中加入头文件引用、`extern` 声明，以及在
+`generic_fillattr()` / `vfs_getattr()` / `vfs_statx()` 内部的钩子代码。
+
+因此 `stat/<series>/<branch>/` 为每份补丁提供打补丁后的完整文件及对应差异。可将其与被修改的
+内核树中同名文件比较：基准一致时可直接替换，不一致时按差异中标明的代码块移植。
+详见 [`stat/README.md`](stat/README.md)。
 
 ## 上游同步
 

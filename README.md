@@ -47,6 +47,7 @@ upstream's `kernel/setup.sh`. Every operation is idempotent.
 5.15/gki-android14-5.15.patch      when a series has multiple upstream branches, the file name is the branch
 <series>/fixups/*.patch            optional tree-specific corrections, applied after SUSFS in file-name order
 nomount/nomount-v2.3.1.patch       NoMount file set (fs/nomount/*), independent of kernel series
+stat/<series>/<branch>/            complete post-SUSFS fs/stat.c + diff, for trees that conflict there
 apply.sh                           single entry point: patches, fs hooks, defconfig switches
 scripts/sync.py                    upstream mirror, regenerates patches and manifest.json
 scripts/check_patches.py           structural validation of all patches
@@ -134,6 +135,15 @@ Frequently used options:
 | `--upgrade-nomount` | replace an existing `fs/nomount/` with the mirrored revision |
 | `--hooks-only` | install hooks and defconfig switches only |
 | `--3way`, `--fuzz N` | more permissive application modes; see [Portability](#portability) |
+
+### Complete fs/stat.c reference
+
+`fs/stat.c` is the file that most often conflicts, because SUSFS adds an include, extern
+declarations and hook bodies inside `generic_fillattr()` / `vfs_getattr()` / `vfs_statx()`.
+
+`stat/<series>/<branch>/` therefore ships the complete post-SUSFS file and the diff that produced it
+for every mirrored patch. Compare it with the file in the tree being patched; copy it when the base
+matches, or port the marked blocks when it does not. See [`stat/README.md`](stat/README.md).
 
 ## Upstream synchronisation
 
