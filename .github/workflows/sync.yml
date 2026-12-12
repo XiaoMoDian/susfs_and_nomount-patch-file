@@ -7,7 +7,7 @@ name: Sync upstream patches
 
 on:
   schedule:
-    - cron: "17 4 * * *"        # 04:17 UTC = 12:17 Asia/Shanghai
+    - cron: "0 16 * * *"        # 16:00 UTC = 00:00 Asia/Shanghai (每晚0点)
   workflow_dispatch:
     inputs:
       only:
@@ -86,10 +86,12 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release delete "$tag" --yes
           fi
+          # 加了 --clobber，强制覆盖同名附件，解决 422 报错
           gh release create "$tag" \
             --title "SUSFS + NoMount mirror $tag" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest \
+            --clobber \
             "${assets[@]}" manifest.json
 
       # Optional: kick the kernel build repo so a new SUSFS/NoMount version gets
