@@ -46,7 +46,7 @@ jobs:
           python3 scripts/sync.py --update --only "${{ inputs.only || 'all' }}"
           # manifest.json is only written when the run completed, so a hard failure
           # above never leaves a half-updated snapshot to commit
-          if [ -n "$(git status --porcelain -- patches manifest.json)" ]; then
+          if [ -n "$(git status --porcelain)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -74,7 +74,7 @@ jobs:
           set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A patches manifest.json
+          git add -A
           git commit -m "chore(sync): upstream refresh $(date -u +%Y-%m-%d)"
           tag="sync-$(date -u +%Y%m%d)"
           git tag -f "$tag"
@@ -82,7 +82,7 @@ jobs:
           git push -f origin "$tag"
 
           # every patch (and the manifest) as a release asset: stable download URLs
-          mapfile -t assets < <(find patches -name '*.patch' | sort)
+          mapfile -t assets < <(find . -name '*.patch' -not -path './.git/*' | sed 's|^\./||' | sort)
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release delete "$tag" --yes
           fi
@@ -91,3 +91,28 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest \
             "${assets[@]}" manifest.json
+
+      # Optional: kick the kernel build repo so a new SUSFS/NoMount version gets
+      # rebuilt immediately instead of waiting for that repo's own schedule.
+      #
+      #   repo variable BUILD_REPO      = owner/kernel-repo       (empty = disabled)
+      #   repo secret   DISPATCH_TOKEN  = PAT that may POST /repos/<repo>/dispatches
+      #                                   (classic PAT: "repo"; fine-grained: Contents=write)
+      #
+      # Receiver side (kernel repo):
+      #   on:
+      #     repository_dispatch:
+      #       types: [susfs-nomount-updated]
+      - name: Trigger kernel rebuild (optional)
+        if: steps.fetch.outputs.changed == 'true' && vars.BUILD_REPO != ''
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+          BUILD_REPO: ${{ vars.BUILD_REPO }}
+        run: |
+          set -euo pipefail
+          tag="sync-$(date -u +%Y%m%d)"
+          echo "dispatching susfs-nomount-updated to $BUILD_REPO (tag $tag)"
+          gh api -X POST "repos/$BUILD_REPO/dispatches" \
+            -f event_type=susfs-nomount-updated \
+            -f "client_payload[tag]=$tag" >/dev/null
+          echo "done"
